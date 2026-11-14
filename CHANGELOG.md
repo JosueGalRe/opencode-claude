@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Background compaction no longer interrupts the turn**: with V2's
+  `experimental.background_compaction`, OpenCode writes the summary while
+  the turn goes on, starting 60k tokens before the ceiling (~340k with
+  `compactAt: 400000`). The plugin treated every summary as a compaction
+  that had already happened: it stopped the chat's running turn ("The
+  Claude turn was interrupted.") and dropped its Claude session. A summary
+  that leaves out the turn's parked step now leaves the turn running and
+  reads the history as text. The request that later carries the swapped-in
+  summary no longer matches the session, so that request stops the turn
+  and rebuilds it from the compacted history, mid-turn included.
 - **Interrupted turns no longer force an early compaction**: when a turn
   that had already made several API calls was interrupted, its last
   response carried no call of its own, and the plugin reported the usage of

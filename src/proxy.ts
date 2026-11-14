@@ -945,7 +945,14 @@ function findParkedBridge(
   const byConversation = findBridgeByConversation(conversationKey);
   for (const toolCallId of answeredStep?.results.keys() ?? []) {
     const byTool = findBridgeByPendingTool(toolCallId);
-    if (byTool) return byTool;
+    if (!byTool) continue;
+    // A summary swapped in mid-turn: the parked session still holds all it replaced.
+    if (byTool.conversationKey === conversationKey &&
+        matchTurnHistory(getSessionTurns(conversationKey), userHistoryFingerprints(messages)).kind === "diverged") {
+      log.info("[opencode-claude] history replaced under a parked turn; rebuilding it", { conversationKey });
+      return null;
+    }
+    return byTool;
   }
   if (byConversation && byConversation.pendingTools.size > 0) {
     const match = matchTurnHistory(getSessionTurns(conversationKey), userHistoryFingerprints(messages));
@@ -1315,11 +1322,25 @@ async function handleChatCompletions(
   const releaseSpawnLock = await acquireSpawnLock(metaKind === "summary" ? baseConversationKey : conversationKey);
   try {
   let summaryResume: SummaryResumePoint | null = null;
-  if (metaKind === "summary") {
+  const live = metaKind === "summary" ? findBridgeByConversation(baseConversationKey) : undefined;
+  // A summary of the parked step itself (foreground) carries its calls.
+  if (live && !messages.some((msg) => msg?.role === "assistant" && msg.tool_calls?.some((call) => !!call.id && live.pendingTools.has(call.id)))) {
+    // V2 summarizes in the background what precedes the latest response,
+    // while the turn goes on, and swaps the summary in only once compaction
+    // is due. That request no longer matches the session (findParkedBridge,
+    // resumableSession), so the turn keeps running until then. Forking at its
+    // leaf would end on an open tool call: the summary reads the text.
+    log.info("[opencode-claude] summarizing in the background from the history text; the chat's turn keeps running", {
+      conversationKey: baseConversationKey,
+    });
+  } else if (metaKind === "summary") {
     // OpenCode has compacted its history; resuming the old Claude session
     // would restore the pre-compaction context, so the next normal turn must
     // rebuild from the (already compacted) host array instead. The summary
     // itself reads that session one last time, from an in-memory copy.
+    // shortcut: a background summary after a turn's last step lands here too
+    // and drops the binding, so the next turn reads the history uncached;
+    // tell it apart by the binding's history count if that cost shows up.
     const stopped = await stopConversationBridges(baseConversationKey);
     summaryResume = summaryResumePoint(baseConversationKey, messages, stopped > 0);
     log.info(summaryResume
