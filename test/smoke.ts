@@ -30,7 +30,7 @@ async function main() {
   const { conversationKeyFromMessages } = await import(
     "../src/session-store.ts"
   );
-  const { isClaudeEffort, PROVIDER_ID, EFFORT_LEVELS, PROXY_TOKEN_HEADER } = await import(
+  const { isClaudeEffort, PROVIDER_ID, EFFORT_LEVELS, PROXY_TOKEN_HEADER, REQUEST_KIND_HEADER } = await import(
     "../src/constants.ts"
   );
   const {
@@ -1034,6 +1034,25 @@ async function main() {
         String(titleOptions!.systemPrompt),
         /Claude Code harness[\s\S]*You generate short session titles/,
       );
+      // A model with effort levels titles at low effort with thinking on:
+      // told to skip thinking, Opus 5.5 wrote its reasoning into the title.
+      titleOptions = null;
+      const opusTitle = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [PROXY_TOKEN_HEADER]: getProxyAuthToken(),
+          [REQUEST_KIND_HEADER]: "title",
+        },
+        body: JSON.stringify({
+          model: "claude-opus-5-5",
+          stream: false,
+          messages: [{ role: "user", content: "Explain how binary search trees work" }],
+        }),
+      });
+      assert.equal(opusTitle.status, 200);
+      assert.equal(titleOptions!.effort, "low");
+      assert.equal(titleOptions!.thinking, undefined);
     } finally {
       setClaudeQueryStarter(null);
     }

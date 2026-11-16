@@ -49,7 +49,7 @@ import {
   decodeClaudeModelSelection,
   EFFORT_HEADER,
 } from "./model-selection.js";
-import { FAST_MODEL_SUFFIX, resolveClaudeModelId } from "./models.js";
+import { FAST_MODEL_SUFFIX, getClaudeModels, resolveClaudeModelId } from "./models.js";
 import { collectSteeringText, withSteering } from "./steering.js";
 import { turnSystemPrompt, type ClaudeCodePreset } from "./system-context.js";
 import {
@@ -1549,6 +1549,10 @@ async function handleChatCompletions(
     : undefined;
   // Titles and summaries stay at normal speed.
   const fastMode = !isMetaRequest && selection.modelId.endsWith(FAST_MODEL_SUFFIX);
+  // Told to skip thinking, Opus 5.5 reasons in the title itself ("Shoma is
+  // the project name; omit it."); adaptive thinking at low effort doesn't.
+  const titleEffort = metaKind === "title" &&
+    getClaudeModels().find((entry) => entry.id === model)?.efforts.includes("low") ? "low" : undefined;
   const handle = withGracefulStop(await queryStarter({
     prompt:
       metaKind === "title"
@@ -1570,7 +1574,7 @@ async function handleChatCompletions(
     // API when thinking is disabled, so effort must not be forwarded there.
     effort: summaryResume
       ? summaryResume.profile?.effort ?? selection.effort
-      : isMetaRequest ? undefined : selection.effort,
+      : isMetaRequest ? titleEffort : selection.effort,
     fastMode,
     env: {
       ...buildClaudeCodeChildEnv(),
@@ -1588,7 +1592,7 @@ async function handleChatCompletions(
     // Meta requests never resume their own session; saving them would fill
     // `claude --resume` with one-shot title/summary sessions.
     persistSession: isMetaRequest ? false : undefined,
-    thinking: isMetaRequest && !summaryResume ? { type: "disabled" } : undefined,
+    thinking: isMetaRequest && !summaryResume && !titleEffort ? { type: "disabled" } : undefined,
     settingSources: isMetaRequest && !summaryResume ? [] : undefined,
     skills: isMetaRequest && !summaryResume ? [] : undefined,
     // Claude Code's built-in tools are never enabled: bridged turns use the
