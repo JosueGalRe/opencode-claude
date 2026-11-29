@@ -23,7 +23,7 @@ The full list is in [CHANGELOG.md](CHANGELOG.md) under *0.15.0*. The highlights:
 
 - OpenCode V2 ≥ 2.2.3 (tested on 2.2.6), or OpenCode V1 ≥ 1.18.29
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), signed in with a plan Claude Code supports. If it's missing, the sign-in action installs it first. Besides `PATH`, the plugin looks in `~/.local/bin` and the npm global bin.
-- [Bun](https://bun.sh) to build
+- [Bun](https://bun.sh) to build. The built plugin runs wherever OpenCode does, on Bun or Node (OpenChamber web).
 
 ## Install
 
@@ -116,7 +116,7 @@ The effort variants `low` · `medium` · `high` · `xhigh` · `max` map to Claud
 ## How it works
 
 ```text
-OpenCode ──POST /v1/chat/completions──▶ local proxy (Bun.serve on 127.0.0.1, per-process secret)
+OpenCode ──POST /v1/chat/completions──▶ local proxy (Bun.serve or node:http on 127.0.0.1, per-process secret)
                                           └─ Agent SDK query()
                                                └─ claude CLI (your subscription)
                                                     └─ mcp__opencode__<tool> ──▶ back to OpenCode as tool_calls

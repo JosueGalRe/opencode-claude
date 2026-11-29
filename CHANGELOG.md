@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Runs on OpenCode servers started by Node**: OpenChamber web starts
+  `opencode serve` from Node, where the plugin failed to load with
+  `ReferenceError: Bun is not defined` because the proxy listened with
+  `Bun.serve`. Under Node it now listens with `node:http`, streams SSE the
+  same way and stops the Claude turn when OpenCode disconnects. Under Bun
+  nothing changes.
 - **Background compaction no longer interrupts the turn**: with V2's
   `experimental.background_compaction`, OpenCode writes the summary while
   the turn goes on, starting 60k tokens before the ceiling (~340k with

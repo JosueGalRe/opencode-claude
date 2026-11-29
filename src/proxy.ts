@@ -19,8 +19,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import {
   bridgeRuntime,
   clearAllBridges,
@@ -197,7 +201,9 @@ type ChatCompletionRequest = {
   temperature?: number;
 };
 
-let server: ReturnType<typeof Bun.serve> | null = null;
+type ProxyListener = { port?: number; stop(closeActiveConnections?: boolean): void };
+
+let server: ProxyListener | null = null;
 let proxyPort: number | null = null;
 
 /** Injectable for smoke tests — production path always uses startClaudeQuery. */
@@ -341,15 +347,70 @@ async function isProxyHealthyAt(baseUrl: string): Promise<boolean> {
   }
 }
 
-function bindProxy(): number {
-  const bound = Bun.serve({
-    hostname: "127.0.0.1",
-    port: REQUESTED_PROXY_PORT, // 0 → ephemeral
-    idleTimeout: PROXY_IDLE_TIMEOUT_SECONDS,
-    async fetch(req) {
-      return handleRequest(req);
-    },
+/**
+ * OpenCode servers started by Node (OpenChamber web's serve.mjs) have no
+ * Bun.serve. requestTimeout 0 is the Node twin of idleTimeout 0.
+ */
+function serveWithNode(): Promise<ProxyListener> {
+  const listener = createServer({ requestTimeout: 0 }, async (incoming, outgoing) => {
+    const disconnected = new AbortController();
+    outgoing.on("close", () => {
+      if (!outgoing.writableFinished) disconnected.abort();
+    });
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of incoming) chunks.push(chunk as Buffer);
+      const headers = new Headers();
+      for (let i = 0; i < incoming.rawHeaders.length; i += 2) {
+        headers.append(incoming.rawHeaders[i]!, incoming.rawHeaders[i + 1]!);
+      }
+      const res = await handleRequest(
+        new Request(`http://127.0.0.1${incoming.url ?? "/"}`, {
+          method: incoming.method,
+          headers,
+          body: chunks.length ? Buffer.concat(chunks) : undefined,
+          signal: disconnected.signal,
+        }),
+      );
+      outgoing.writeHead(res.status, Object.fromEntries(res.headers));
+      outgoing.flushHeaders();
+      if (!res.body) return void outgoing.end();
+      // Destroying the source on disconnect cancels the stream, like Bun does.
+      await pipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream), outgoing);
+    } catch (err) {
+      if (disconnected.signal.aborted) return;
+      log.warn("[opencode-claude] proxy request failed", err instanceof Error ? err.message : err);
+      if (outgoing.headersSent) outgoing.destroy();
+      else outgoing.writeHead(500).end();
+    }
   });
+  return new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(REQUESTED_PROXY_PORT, "127.0.0.1", () => {
+      listener.off("error", reject);
+      const address = listener.address();
+      resolve({
+        port: typeof address === "object" ? address?.port : undefined,
+        stop(closeActiveConnections = false) {
+          listener.close();
+          if (closeActiveConnections) listener.closeAllConnections();
+        },
+      });
+    });
+  });
+}
+
+async function bindProxy(): Promise<number> {
+  const bound: ProxyListener = typeof Bun === "undefined"
+    ? await serveWithNode()
+    : Bun.serve({
+        hostname: "127.0.0.1",
+        port: REQUESTED_PROXY_PORT, // 0 → ephemeral
+        idleTimeout: PROXY_IDLE_TIMEOUT_SECONDS,
+        async fetch(req) {
+          return handleRequest(req);
+        },
+      });
   if (!bound.port) {
     bound.stop(true);
     throw new Error("Failed to bind Claude proxy to a port");
@@ -388,7 +449,7 @@ function reuseSiblingProxy(message: string): number {
       // stopProxy (or a local bind) may have run during the health check.
       if (siblingWatch !== timer || server) return;
       try {
-        bindProxy();
+        await bindProxy();
         log.info(
           `[opencode-claude] sibling proxy on port ${REQUESTED_PROXY_PORT} stopped; took over the listener`,
         );
@@ -410,8 +471,18 @@ function reuseSiblingProxy(message: string): number {
   return proxyPort;
 }
 
+/** Instances start together; Node binds asynchronously, so share one bind. */
+let starting: Promise<number> | null = null;
+
 export async function startProxy(): Promise<number> {
   if (server && proxyPort) return proxyPort;
+  starting ??= startProxyOnce().finally(() => {
+    starting = null;
+  });
+  return starting;
+}
+
+async function startProxyOnce(): Promise<number> {
   // Create/load the shared token before a sibling can serve our requests.
   getProxyAuthToken();
 
@@ -426,7 +497,7 @@ export async function startProxy(): Promise<number> {
   }
 
   try {
-    return bindProxy();
+    return await bindProxy();
   } catch (err) {
     if (
       REQUESTED_PROXY_PORT > 0 &&
