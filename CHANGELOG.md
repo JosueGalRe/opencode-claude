@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Install from GitHub without building**: releases push the built plugin
+  to the `release` branch. `"plugins": ["github:JosueGalRe/opencode-claude#release"]`
+  installs it in V2, which checks the branch for a new release on startup
+  and every 24 hours. Each GitHub release also attaches the single file
+  `opencode-claude.js`. Releases no longer publish to npm.
 - **Runs on OpenCode servers started by Node**: OpenChamber web starts
   `opencode serve` from Node, where the plugin failed to load with
   `ReferenceError: Bun is not defined` because the proxy listened with

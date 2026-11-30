@@ -27,6 +27,16 @@ The full list is in [CHANGELOG.md](CHANGELOG.md) under *0.15.0*. The highlights:
 
 ## Install
 
+**OpenCode V2, from GitHub.** The `release` branch carries the built plugin, so nothing needs building. Because the spec names a branch, V2 checks it for a new release on startup and every 24 hours; `opencode plugin update` pulls one right away:
+
+```jsonc
+{
+  "plugins": ["github:JosueGalRe/opencode-claude#release"]
+}
+```
+
+Each [GitHub release](https://github.com/JosueGalRe/opencode-claude/releases) also attaches `opencode-claude.js`, the single file for V2's plugin folder (see below). To work on the plugin, or for V1, build the checkout.
+
 ### 1. Build the checkout
 
 ```bash
@@ -189,7 +199,7 @@ bun run test:haiku  # live checks against a signed-in CLI (Haiku)
 ```
 
 - **Hot reload on V2.** V2 watches the plugin's files, so a rebuild is enough; you don't need to restart `opencode serve`. A reload stops the proxy, which cuts off any turn in flight, including one waiting on a tool call. When that tool result arrives, the turn is rebuilt from history. Saving `package.json` reloads it too, and so does `bun run test`, whose `smoke.ts` ends with a build. Build, test and edit `package.json` between turns.
-- **CI.** `.github/workflows/ci.yml` builds and runs the tests on pushes to `main` and on pull requests. `release.yml` is manual: it bumps the version, tests and builds, tags the release commit on `main`, publishes `@josuegalre/opencode-claude` to npm (needs an `NPM_TOKEN` secret) and creates the GitHub release.
+- **CI.** `.github/workflows/ci.yml` builds and runs the tests on pushes to `main` and on pull requests. `release.yml` is manual (`gh workflow run release.yml -f version=X.Y.Z`, or `-f bump=patch`): it bumps the version, turns `## Unreleased` in `CHANGELOG.md` into the version's heading, tests and builds, tags the release commit on `main`, pushes the build to the `release` branch (`scripts/release-tree.sh`: entrypoints and `dist/index.js`, no dependencies) and creates the GitHub release with that CHANGELOG section and `opencode-claude.js` attached.
 
 ## Credits
 
