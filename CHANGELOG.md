@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 - 2026-12-01
 
 - **Files Claude can't read no longer fail the turn**: an attachment or a
   tool result file that was neither a PDF nor a PNG, JPEG, GIF or WebP
