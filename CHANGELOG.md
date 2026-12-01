@@ -8,6 +8,11 @@
   type (SVG, BMP, CSV…), and the API rejected the whole request. It now
   becomes a note, `[name (type) was left out: Claude Code cannot read this
   file type.]`, as in OpenCode's built-in Claude Agent provider.
+- **Stale thinking dropped when the prompt or tools change**: OpenCode
+  changes the system prompt and tools mid-session (switching agents,
+  editing instructions), and Claude Code replayed thinking tied to the old
+  ones, which the API rejects. Claude Code now runs with
+  `CLAUDE_CODE_POLISHED_DEWDROP=drop`, as the built-in provider does.
 - **Install from GitHub without building**: releases push the built plugin
   to the `release` branch. `"plugins": ["github:JosueGalRe/opencode-claude#release"]`
   installs it in V2, which checks the branch for a new release on startup

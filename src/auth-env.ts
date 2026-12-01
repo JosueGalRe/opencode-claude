@@ -70,6 +70,10 @@ export function buildClaudeCodeChildEnv(
   // streaming, and that answer's text never reaches OpenCode: the proxy reads
   // text only from stream deltas. Failing instead takes the error path.
   env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK = "1";
+  // OpenCode changes the system prompt and tools mid-session (agent switch,
+  // instruction edits); without this Claude Code replays thinking tied to the
+  // old ones and the API rejects the request.
+  env.CLAUDE_CODE_POLISHED_DEWDROP = "drop";
   return env;
 }
 
