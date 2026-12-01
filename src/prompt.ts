@@ -52,9 +52,8 @@ function mediaLooksLikePdf(mediaType: string, urlHint = ""): boolean {
   );
 }
 
-function mediaLooksLikeImage(mediaType: string): boolean {
-  return mediaType.startsWith("image/");
-}
+// The image types the Messages API reads; any other image block fails the request.
+const CLAUDE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 function pushText(blocks: AnthropicContentBlock[], text: string): void {
   const trimmed = text.trim();
@@ -67,43 +66,41 @@ function pushText(blocks: AnthropicContentBlock[], text: string): void {
   blocks.push({ type: "text", text: trimmed });
 }
 
+/**
+ * Base64 media as a block Claude can read: an image of a supported type or a
+ * PDF. Anything else becomes a note, since the API rejects the whole request
+ * over one block it can't read.
+ */
+function pushBase64(
+  blocks: AnthropicContentBlock[],
+  mediaType: string,
+  data: string,
+  name = "",
+): void {
+  const type = mediaType.toLowerCase();
+  if (CLAUDE_IMAGE_TYPES.has(type)) {
+    blocks.push({ type: "image", source: { type: "base64", media_type: type, data } });
+    return;
+  }
+  if (mediaLooksLikePdf(type, name)) {
+    blocks.push({
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data },
+    });
+    return;
+  }
+  const label = name ? `${name} (${type})` : type;
+  pushText(blocks, `[${label} was left out: Claude Code cannot read this file type.]`);
+}
+
 function pushDataUrl(
   blocks: AnthropicContentBlock[],
   url: string,
+  name = "",
 ): boolean {
   const parsed = parseDataUrl(url);
   if (!parsed) return false;
-  if (mediaLooksLikeImage(parsed.mediaType)) {
-    blocks.push({
-      type: "image",
-      source: {
-        type: "base64",
-        media_type: parsed.mediaType,
-        data: parsed.data,
-      },
-    });
-    return true;
-  }
-  if (mediaLooksLikePdf(parsed.mediaType)) {
-    blocks.push({
-      type: "document",
-      source: {
-        type: "base64",
-        media_type: "application/pdf",
-        data: parsed.data,
-      },
-    });
-    return true;
-  }
-  // Unknown binary — still try as document so Claude can reject clearly.
-  blocks.push({
-    type: "document",
-    source: {
-      type: "base64",
-      media_type: parsed.mediaType,
-      data: parsed.data,
-    },
-  });
+  pushBase64(blocks, parsed.mediaType, parsed.data, name);
   return true;
 }
 
@@ -168,15 +165,7 @@ function convertPart(part: unknown, blocks: AnthropicContentBlock[]): void {
     if (source && typeof source === "object") {
       const s = source as Record<string, unknown>;
       if (s.type === "base64" && typeof s.data === "string") {
-        blocks.push({
-          type: "image",
-          source: {
-            type: "base64",
-            media_type:
-              typeof s.media_type === "string" ? s.media_type : mediaType,
-            data: s.data,
-          },
-        });
+        pushBase64(blocks, typeof s.media_type === "string" ? s.media_type : mediaType, s.data);
         return;
       }
       if (s.type === "url" && typeof s.url === "string") {
@@ -193,10 +182,7 @@ function convertPart(part: unknown, blocks: AnthropicContentBlock[]): void {
         return;
       }
       // Bare base64 payload
-      blocks.push({
-        type: "image",
-        source: { type: "base64", media_type: mediaType, data: image },
-      });
+      pushBase64(blocks, mediaType, image);
       return;
     }
     if (image instanceof URL) {
@@ -271,12 +257,7 @@ function convertPart(part: unknown, blocks: AnthropicContentBlock[]): void {
       if (isHttpUrl(url)) pushRemoteUrl(blocks, url, mediaType);
       return;
     }
-    if (b64) {
-      blocks.push({
-        type: "image",
-        source: { type: "base64", media_type: mediaType, data: b64 },
-      });
-    }
+    if (b64) pushBase64(blocks, mediaType, b64);
     return;
   }
 
@@ -322,7 +303,7 @@ function convertPart(part: unknown, blocks: AnthropicContentBlock[]): void {
               : "application/octet-stream";
 
     if (url) {
-      if (pushDataUrl(blocks, url)) return;
+      if (pushDataUrl(blocks, url, name)) return;
       if (isHttpUrl(url)) {
         pushRemoteUrl(blocks, url, mediaType || name);
         return;
@@ -333,26 +314,10 @@ function convertPart(part: unknown, blocks: AnthropicContentBlock[]): void {
     if (data) {
       // data may still be a bare data-URL string without the file_data key
       if (/^data:/i.test(data)) {
-        pushDataUrl(blocks, data);
+        pushDataUrl(blocks, data, name);
         return;
       }
-      if (mediaLooksLikeImage(mediaType)) {
-        blocks.push({
-          type: "image",
-          source: { type: "base64", media_type: mediaType, data },
-        });
-      } else {
-        blocks.push({
-          type: "document",
-          source: {
-            type: "base64",
-            media_type: mediaLooksLikePdf(mediaType, name)
-              ? "application/pdf"
-              : mediaType,
-            data,
-          },
-        });
-      }
+      pushBase64(blocks, mediaType, data, name);
     }
   }
 }

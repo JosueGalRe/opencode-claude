@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Files Claude can't read no longer fail the turn**: an attachment or a
+  tool result file that was neither a PDF nor a PNG, JPEG, GIF or WebP
+  image went to Claude as a `document` or `image` block with its own media
+  type (SVG, BMP, CSV…), and the API rejected the whole request. It now
+  becomes a note, `[name (type) was left out: Claude Code cannot read this
+  file type.]`, as in OpenCode's built-in Claude Agent provider.
 - **Install from GitHub without building**: releases push the built plugin
   to the `release` branch. `"plugins": ["github:JosueGalRe/opencode-claude#release"]`
   installs it in V2, which checks the branch for a new release on startup

@@ -534,6 +534,32 @@ async function main() {
     { type: "image", data: png, mimeType: "image/png" },
   ]);
 
+  // A file type Claude can't read becomes a note: the API rejects the whole
+  // request over one image or document block it can't read.
+  assert.deepEqual(
+    openaiContentToAnthropicBlocks([
+      { type: "image_url", image_url: { url: "data:image/svg+xml;base64,PHN2Zy8+" } },
+      { type: "file", file: { filename: "data.csv", file_data: "data:text/csv;base64,YSxi" } },
+      { type: "file", file: { filename: "scan.bmp", data: "Qk0=", media_type: "image/bmp" } },
+    ]),
+    [
+      {
+        type: "text",
+        text: [
+          "[image/svg+xml was left out: Claude Code cannot read this file type.]",
+          "[data.csv (text/csv) was left out: Claude Code cannot read this file type.]",
+          "[scan.bmp (image/bmp) was left out: Claude Code cannot read this file type.]",
+        ].join("\n"),
+      },
+    ],
+  );
+  assert.deepEqual(
+    openaiToolResultToMcpContent([
+      { type: "file", file: { filename: "data.csv", file_data: "data:text/csv;base64,YSxi" } },
+    ]),
+    [{ type: "text", text: "[data.csv (text/csv) was left out: Claude Code cannot read this file type.]" }],
+  );
+
   // Conversation key stability
   const key = conversationKeyFromMessages([
     { role: "user", content: "hello world" },
