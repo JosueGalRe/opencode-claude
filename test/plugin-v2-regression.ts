@@ -6,7 +6,7 @@
  * Run: bun test/plugin-v2-regression.ts
  */
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ async function main() {
   const tmp = mkdtempSync(join(tmpdir(), "opencode-claude-v2-"));
   process.env.XDG_DATA_HOME = tmp;
   process.env.OPENCODE_CLAUDE_RATE_LIMIT_STORE = join(tmp, "rate-limit.json");
-  // A signed-in CLI, so setup connects the provider on its behalf.
+  // A signed-in CLI, so the first setup connects the provider on its behalf.
   const bin = join(tmp, "bin");
   mkdirSync(bin);
   writeFileSync(
@@ -226,6 +226,13 @@ esac
       { integrationID: PROVIDER_ID, methodID: methodRegistration.method.id },
       "a signed-in CLI with no saved connection gets connected",
     );
+    const { claimCliConnection } = await import("../src/v2.ts");
+    assert.equal(claimCliConnection(), false, "setup holds the claim, so other copies skip");
+    const lock = join(tmp, "opencode-claude", "cli-connection.lock");
+    const stale = new Date(Date.now() - 11 * 60 * 1_000);
+    utimesSync(lock, stale, stale);
+    assert.equal(claimCliConnection(), true, "a stale claim can be taken again");
+    assert.equal(claimCliConnection(), false);
 
     const onModelRequest = hooks.get("model.request");
     assert.ok(onModelRequest, "model.request hook registered");

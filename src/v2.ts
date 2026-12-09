@@ -4,6 +4,9 @@
  * The V1 implementation stays on the default export's `server` (see
  * index.ts); the two APIs share nothing but the proxy and the auth relay.
  */
+import { closeSync, mkdirSync, openSync, statSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   Credential,
   Integration,
@@ -61,14 +64,34 @@ async function requireLoginSuccess(result: { type: string }) {
   return connectionMarker();
 }
 
+const CLI_CONNECTION_CLAIM_MS = 10 * 60 * 1_000;
+
 /**
  * V2 counts the provider as connected only with a saved credential, and
  * hosts go by that: OpenChamber shows Claude usage only for a connected
  * Claude provider. The CLI owns the sign-in, so a signed-in CLI with nothing
- * saved gets the same marker the sign-in method saves. Once per process:
- * locations set up in parallel would each save one.
+ * saved gets the same marker the sign-in method saves. Every location loads
+ * its own copy of the plugin, often several at once and in more than one
+ * process, so a lock file lets only one of them connect.
  */
-let cliConnection: Promise<void> | undefined;
+export function claimCliConnection(): boolean {
+  const base = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+  const path = join(base, "opencode-claude", "cli-connection.lock");
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  try {
+    if (Date.now() - statSync(path).mtimeMs < CLI_CONNECTION_CLAIM_MS) return false;
+    unlinkSync(path);
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "ENOENT") throw err;
+  }
+  try {
+    closeSync(openSync(path, "wx"));
+    return true;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "EEXIST") return false;
+    throw err;
+  }
+}
 
 async function authorizeWithClaudeCli() {
   const { buildAuthMethods } = await import("./index.js");
@@ -194,8 +217,9 @@ export const setupV2: Plugin.Plugin["setup"] = async (ctx) => {
         label: () => "Claude Code CLI",
       });
     });
-    cliConnection ??= (async () => {
+    void (async () => {
       if (await ctx.integration.connection.active(Integration.ID.make(PROVIDER_ID))) return;
+      if (!claimCliConnection()) return;
       if (!(await detectClaudeCode()).loggedIn) return;
       // An "auto" attempt settles on its own: V2 saves the marker once the callback resolves.
       await ctx.integration.oauth.connect({ integrationID: PROVIDER_ID, methodID: AUTH_METHOD_ID });
