@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 - 2026-12-09
+
+- **Claude usage shows in OpenChamber again**: OpenChamber 2.9.1 shows
+  Claude usage only while OpenCode has a saved Claude credential, and the
+  `claude-code` provider works without one, so a CLI that was never
+  connected through **Sign in with Claude Code CLI** left the usage card
+  empty. On V2, a signed-in CLI with no saved connection now gets the same
+  secret-free marker on startup. A lock file in the plugin's data
+  directory lets only one copy save it when several locations or OpenCode
+  servers load the plugin at once.
+
 ## 0.16.0 - 2026-12-01
 
 - **Files Claude can't read no longer fail the turn**: an attachment or a

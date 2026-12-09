@@ -53129,6 +53129,9 @@ var init_proxy = __esm(() => {
 });
 
 // src/v2.ts
+import { closeSync as closeSync3, mkdirSync as mkdirSync7, openSync as openSync3, statSync as statSync3, unlinkSync as unlinkSync2 } from "fs";
+import { homedir as homedir9 } from "os";
+import { dirname as dirname7, join as join11 } from "path";
 function connectionMarker() {
   return OAuth.make({
     type: "oauth",
@@ -53143,6 +53146,27 @@ async function requireLoginSuccess(result) {
     throw new Error("Claude Code CLI sign-in failed");
   }
   return connectionMarker();
+}
+function claimCliConnection() {
+  const base = process.env.XDG_DATA_HOME || join11(homedir9(), ".local", "share");
+  const path = join11(base, "opencode-claude", "cli-connection.lock");
+  mkdirSync7(dirname7(path), { recursive: true, mode: 448 });
+  try {
+    if (Date.now() - statSync3(path).mtimeMs < CLI_CONNECTION_CLAIM_MS)
+      return false;
+    unlinkSync2(path);
+  } catch (err) {
+    if (err.code !== "ENOENT")
+      throw err;
+  }
+  try {
+    closeSync3(openSync3(path, "wx"));
+    return true;
+  } catch (err) {
+    if (err.code === "EEXIST")
+      return false;
+    throw err;
+  }
 }
 async function authorizeWithClaudeCli() {
   await Promise.resolve().then(() => init_src());
@@ -53194,7 +53218,7 @@ function toModelInfo(definition, compactAt) {
     }
   };
 }
-var AUTH_METHOD_ID = "claude-cli", PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible", CONNECTION_MARKER = "managed-by-claude-code-cli", CONNECTION_TTL_MS, COMPACTION_RESERVE_SHARE = 0.15, setupV2 = async (ctx) => {
+var AUTH_METHOD_ID = "claude-cli", PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible", CONNECTION_MARKER = "managed-by-claude-code-cli", CONNECTION_TTL_MS, CLI_CONNECTION_CLAIM_MS, COMPACTION_RESERVE_SHARE = 0.15, setupV2 = async (ctx) => {
   await acquireProxy();
   const eventController = new AbortController;
   try {
@@ -53239,6 +53263,15 @@ var AUTH_METHOD_ID = "claude-cli", PROVIDER_PACKAGE = "@opencode/ai/providers/op
         label: () => "Claude Code CLI"
       });
     });
+    (async () => {
+      if (await ctx.integration.connection.active(ID5.make(PROVIDER_ID)))
+        return;
+      if (!claimCliConnection())
+        return;
+      if (!(await detectClaudeCode()).loggedIn)
+        return;
+      await ctx.integration.oauth.connect({ integrationID: PROVIDER_ID, methodID: AUTH_METHOD_ID });
+    })().catch((error) => log.warn("[opencode-claude] could not connect the Claude Code provider", error));
     const prepareSystem = async (event) => {
       if (!hasInstructionSources(event.system)) {
         throw new Error("opencode-claude needs OpenCode 2.2.3 or later.");
@@ -53301,6 +53334,7 @@ var init_v2 = __esm(() => {
   init_query();
   init_proxy();
   CONNECTION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+  CLI_CONNECTION_CLAIM_MS = 10 * 60 * 1000;
   claudeCodePluginV2 = define({
     id: "opencode-claude",
     setup: setupV2
