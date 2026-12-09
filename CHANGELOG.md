@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 - 2026-12-09
 
 - **Claude usage shows in OpenChamber again**: OpenChamber 2.9.1 shows
   Claude usage only while OpenCode has a saved Claude credential, and the
