@@ -61,6 +61,15 @@ async function requireLoginSuccess(result: { type: string }) {
   return connectionMarker();
 }
 
+/**
+ * V2 counts the provider as connected only with a saved credential, and
+ * hosts go by that: OpenChamber shows Claude usage only for a connected
+ * Claude provider. The CLI owns the sign-in, so a signed-in CLI with nothing
+ * saved gets the same marker the sign-in method saves. Once per process:
+ * locations set up in parallel would each save one.
+ */
+let cliConnection: Promise<void> | undefined;
+
 async function authorizeWithClaudeCli() {
   const { buildAuthMethods } = await import("./index.js");
   // Presence only: the chosen method's authorize runs the full detection.
@@ -185,6 +194,14 @@ export const setupV2: Plugin.Plugin["setup"] = async (ctx) => {
         label: () => "Claude Code CLI",
       });
     });
+    cliConnection ??= (async () => {
+      if (await ctx.integration.connection.active(Integration.ID.make(PROVIDER_ID))) return;
+      if (!(await detectClaudeCode()).loggedIn) return;
+      // An "auto" attempt settles on its own: V2 saves the marker once the callback resolves.
+      await ctx.integration.oauth.connect({ integrationID: PROVIDER_ID, methodID: AUTH_METHOD_ID });
+    })().catch((error: unknown) =>
+      log.warn("[opencode-claude] could not connect the Claude Code provider", error),
+    );
 
     // Read the system prompt by structure before OpenCode joins it into one
     // string; the proxy forwards the result as is. Titles carry only the

@@ -85,7 +85,7 @@ Copy it again after each build; the copy doesn't follow the checkout. Not tested
 
 The plugin runs the official CLI login, `claude auth login --claudeai`. The host opens the sign-in page the CLI asks for, and you paste the code Claude shows back into the host. The CLI does the exchange and keeps the credentials.
 
-- **V2:** connect the **Claude Code** provider and pick **Sign in with Claude Code CLI**. The host stores only a secret-free marker so the provider shows as connected, and each refresh checks that the CLI is still signed in.
+- **V2:** connect the **Claude Code** provider and pick **Sign in with Claude Code CLI**. The host stores only a secret-free marker so the provider shows as connected, and each refresh checks that the CLI is still signed in. When the CLI is already signed in, the plugin saves that marker itself on startup, so hosts that go by the connection, like OpenChamber's Claude usage, see the provider as connected.
 - **V1:** run `opencode auth login --provider claude-code` and pick **Sign in with Claude Code CLI**. When the CLI is missing, the option is **Install Claude Code CLI and sign in** instead: it runs `npm i -g @anthropic-ai/claude-code` (Anthropic's install script as fallback) and then signs you in.
 - **Terminal:** `claude auth login` works for both.
 

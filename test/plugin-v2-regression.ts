@@ -6,7 +6,7 @@
  * Run: bun test/plugin-v2-regression.ts
  */
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,6 +14,20 @@ async function main() {
   const tmp = mkdtempSync(join(tmpdir(), "opencode-claude-v2-"));
   process.env.XDG_DATA_HOME = tmp;
   process.env.OPENCODE_CLAUDE_RATE_LIMIT_STORE = join(tmp, "rate-limit.json");
+  // A signed-in CLI, so setup connects the provider on its behalf.
+  const bin = join(tmp, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "claude"),
+    `#!/bin/sh
+case "$1" in
+  --version) echo "2.1.300 (Claude Code)" ;;
+  auth) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "claude"), 0o755);
+  process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
 
   const {
     DIRECTORY_HEADER,
@@ -43,6 +57,10 @@ async function main() {
 
   let added: { info: any; models: any[] } | null = null;
   let methodRegistration: any = null;
+  let connected = (_input: { integrationID: string; methodID: string }) => {};
+  const connectedCli = new Promise<{ integrationID: string; methodID: string }>((resolve) => {
+    connected = resolve;
+  });
   const hooks = new Map<string, (event: any) => Promise<void>>();
   const stopEvents: Array<{
     type: "session.execution.interrupted" | "session.execution.failed";
@@ -102,6 +120,16 @@ async function main() {
           },
         });
         return { async dispose() {} };
+      },
+      connection: {
+        async active(_id: string) {
+          return undefined;
+        },
+      },
+      oauth: {
+        async connect(input: { integrationID: string; methodID: string }) {
+          connected(input);
+        },
       },
     },
     session: {
@@ -190,6 +218,14 @@ async function main() {
     assert.equal(methodRegistration.method.type, "oauth");
     assert.equal(typeof methodRegistration.authorize, "function");
     assert.equal(typeof methodRegistration.refresh, "function");
+    assert.deepEqual(
+      await Promise.race([
+        connectedCli,
+        new Promise((resolve) => setTimeout(resolve, 15_000, "never connected")),
+      ]),
+      { integrationID: PROVIDER_ID, methodID: methodRegistration.method.id },
+      "a signed-in CLI with no saved connection gets connected",
+    );
 
     const onModelRequest = hooks.get("model.request");
     assert.ok(onModelRequest, "model.request hook registered");
