@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Titles run on Haiku 5.5**: OpenCode V2 picks the model for session
+  titles by family, and no `claude-code` model had one, so titles ran on
+  the chat's own model. Haiku 5 models now have the `claude-haiku` family,
+  as in OpenCode's built-in Claude Agent provider. The other models keep
+  none: in newer OpenCode a `claude-*` family caps the window at 432k,
+  which would override `compactAt`.
+- **Chats keep resuming after an account switch**: since Claude Code
+  2.1.341 a headless CLI stops before resuming a session another account
+  or API key started (rolling out), so a chat begun on another account
+  could no longer continue. Claude Code now runs with
+  `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`.
+
 ## 0.17.0 - 2026-12-09
 
 - **Claude usage shows in OpenChamber again**: OpenChamber 2.9.1 shows
