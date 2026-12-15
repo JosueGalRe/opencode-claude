@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 - 2026-12-15
 
 - **Titles run on Haiku 5.5**: OpenCode V2 picks the model for session
   titles by family, and no `claude-code` model had one, so titles ran on
