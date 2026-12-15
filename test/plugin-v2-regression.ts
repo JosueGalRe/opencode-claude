@@ -45,6 +45,7 @@ esac
   await refreshClaudeModels(async () => [
     { value: "sonnet", resolvedModel: "claude-sonnet-5-5", supportedEffortLevels: ["low", "high"] },
     { value: "haiku", resolvedModel: "claude-haiku-4-5-20251001", supportedEffortLevels: [] },
+    { value: "claude-haiku-5-5", supportedEffortLevels: ["low", "high"] },
   ]);
   const { getClaudeProxyBaseUrl, getProxyAuthToken, getProxyPort } =
     await import("../src/proxy.ts");
@@ -195,6 +196,11 @@ esac
     assert.equal(Math.round(sonnet.limit.input * 0.85), 400_000);
     assert.equal(models.find((m) => m.limit.context === 200_000)?.limit.input, undefined, "smaller models are left alone");
     assert.equal(sonnet.limit.output, 128_000);
+    // Titles run on Haiku 5 (Model.small looks up family "claude-haiku").
+    for (const m of models) {
+      assert.equal(m.family, m.id.startsWith("claude-haiku-5") ? "claude-haiku" : undefined, m.id);
+    }
+    assert.equal(models.find((m) => m.family === "claude-haiku")?.id, "claude-haiku-5-5", "4.5 is listed first");
     // Without the option no input limit: V2 keeps its own reserve, and an
     // input limit on top compacted 1M chats at 81%.
     const { compactionInputLimit, toModelInfo } = await import("../src/v2.ts");

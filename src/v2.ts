@@ -140,6 +140,10 @@ export function toModelInfo(definition: ClaudeModel, compactAt?: unknown): Model
     modelID: Model.ID.make(definition.id),
     providerID: Provider.ID.make(PROVIDER_ID),
     name: definition.name,
+    // OpenCode picks the title model by family (Model.small). Only Haiku 5
+    // gets one: 4.5 would be picked first, and a claude-* family on the others
+    // caps their window at 432k in newer OpenCode, overriding `compactAt`.
+    ...(definition.id.startsWith("claude-haiku-5") ? { family: Model.Family.make("claude-haiku") } : {}),
     capabilities: {
       tools: true,
       input: ["text", "image", "pdf"],
