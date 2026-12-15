@@ -70,6 +70,10 @@ export function buildClaudeCodeChildEnv(
   // streaming, and that answer's text never reaches OpenCode: the proxy reads
   // text only from stream deltas. Failing instead takes the error path.
   env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK = "1";
+  // Since 2.1.341 a headless CLI stops before resuming a session another
+  // account or API key started; a chat's stored session must keep resuming
+  // after the user switches accounts.
+  env.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG = "1";
   // OpenCode changes the system prompt and tools mid-session (agent switch,
   // instruction edits); without this Claude Code replays thinking tied to the
   // old ones and the API rejects the request.
