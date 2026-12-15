@@ -120,6 +120,7 @@ function buildClaudeCodeChildEnv(baseEnv = process.env) {
   }
   env.CLAUDE_CODE_ENTRYPOINT = env.OPENCODE_CLAUDE_ENTRYPOINT?.trim() || CLAUDE_ENTRYPOINT;
   env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK = "1";
+  env.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG = "1";
   env.CLAUDE_CODE_POLISHED_DEWDROP = "drop";
   return env;
 }
@@ -53199,6 +53200,7 @@ function toModelInfo(definition, compactAt) {
     modelID: ID7.make(definition.id),
     providerID: ID6.make(PROVIDER_ID),
     name: definition.name,
+    ...definition.id.startsWith("claude-haiku-5") ? { family: Family.make("claude-haiku") } : {},
     capabilities: {
       tools: true,
       input: ["text", "image", "pdf"],
